@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+cd "$(dirname "$0")" || exit 1
+nix build --no-link .#checks.x86_64-linux.site || exit 1
+node=$(nix build --print-out-paths --no-link .#node) || exit 1
+exec "$node/bin/node" verify.mjs docs

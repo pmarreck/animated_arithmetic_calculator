@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#78dcfe">
+<title>Math Pop! · Animated calculator</title>
+<link rel="icon" href="./star.svg">
+<link rel="preload" href="./fredoka.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+  <symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path d="M16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+  <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z" fill="currentColor"/><path d="m16 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="gear" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" stroke-width="1.5" d="M10 2h4l.7 2.6 2 .9 2.4-1.2 2.5 3.4-1.9 2 .4 2.1 2.3 1.5-1.4 4-2.7-.3-1.5 1.5.2 2.6-3.9 1.2-1.4-2.2-2.1-.4-2.1 1.8-3.3-2.5 1.2-2.4-.8-2-2.6-.7v-4l2.6-.7.9-2-1.2-2.4L8 3.6l1.2 1z M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0"/></symbol>
+  <symbol id="die" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path stroke-width="3.2" d="M8 8h0m8 0h0m-4 4h0m-4 4h0m8 0h0"/></symbol>
+  <symbol id="again" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 .7 6M4 4v6h6"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+  <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="erase" viewBox="0 0 32 24"><path d="M11 2h16q3 0 3 3v14q0 3-3 3H11L2 12zM15 8l8 8m0-8-8 8"/></symbol>
+</svg>
+<div class="land" aria-hidden="true"></div>
+<main>
+  <header>
+    <h1><img src="./star.svg" alt=""><span>Math <b>Pop!</b></span></h1>
+    <button id="random" aria-label="Try a surprise problem"><svg><use href="#die"/></svg><span>Surprise me</span></button>
+    <button id="sound" aria-label="Sound" aria-pressed="true"><svg><use href="#speaker"/></svg></button>
+    <button id="settings" aria-label="Settings"><svg><use href="#gear"/></svg></button>
+  </header>
+  <section id="stage" aria-label="Arithmetic playground">
+    <div id="equation" role="group" tabindex="0" aria-label="Your math"></div>
+    <div id="scene">
+      <svg id="picture" role="img" aria-label="Counting blocks"></svg>
+      <div id="message"></div>
+    </div>
+    <div class="tools">
+      <button id="replay"><svg><use href="#again"/></svg>Replay</button>
+      <div class="zoom">
+        <button id="out" aria-label="Zoom out"><svg><use href="#minus"/></svg></button>
+        <button id="fitView" aria-label="Fit blocks"><svg><use href="#fit"/></svg></button>
+        <button id="in" aria-label="Zoom in"><svg><use href="#plus"/></svg></button>
+      </div>
+    </div>
+  </section>
+  <section id="pad" aria-label="Calculator keypad">
+    <div id="extras" hidden></div>
+    <div id="keys"></div>
+  </section>
+</main>
+<div id="live" role="status" aria-live="polite" class="sr"></div>
+<dialog aria-labelledby="title">
+  <form method="dialog">
+    <h2 id="title">Settings</h2>
+    <label>Show 3 × 4 as
+      <select id="groups"><option value="grow">Three 4s</option><option value="copy">Four 3s</option></select>
+    </label>
+    <label>Fractions <input type="checkbox" id="fractions"></label>
+    <label>Decimals <input type="checkbox" id="decimals"></label>
+    <label>Parentheses <input type="checkbox" id="parens"></label>
+    <label>Motion <select id="motion"><option value="system">Use device</option><option value="less">Reduced</option><option value="full">Full</option></select></label>
+    <label>Animation speed <select id="speed"><option value=".7">Slow</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+    <label>Wait after typing <select id="delay"><option value="100">0.1 s</option><option value="350" selected>0.35 s</option><option value="800">0.8 s</option></select></label>
+    <label>Longest build <select id="cap"><option value="2000">2 s</option><option value="3500">3.5 s</option><option value="4800" selected>4.8 s</option></select></label>
+    <p>Tap a sign in your math to swap its neighbors. Use [ and ] to zoom, F to fit, and Esc to clear.</p>
+    <button>Done</button>
+    <small id="version"></small>
+  </form>
+</dialog>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

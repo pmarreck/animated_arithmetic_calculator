@@ -1,0 +1,101 @@
+const priority = { '+':1, '-':1, '*':2, '/':2 };
+export const symbols = { '+':'+', '-':'−', '*':'×', '/':'÷' };
+export const words = { '+':'plus', '-':'minus', '*':'times', '/':'divided by' };
+export const maximum = 100;
+export const complete = text => /[0-9)]$/.test(text) &&
+  text.split('(').length === text.split(')').length;
+
+// Each parenthesis level outranks all operators outside it. Equal ranks
+// reduce left to right. Keep source offsets to highlight the original terms.
+export function tokens(text) {
+  let depth = 0;
+  return Array.from(text.matchAll(/\d+(?:[.⁄]\d*)?|./g), ({0:raw,index:start}) => {
+    if (raw === ')') depth--;
+    const rank = (priority[raw] || 3) + depth * 3;
+    if (raw === '(') depth++;
+    return {raw, start, end:start+raw.length, rank};
+  });
+}
+
+function literal(token, calculate) {
+  const [whole, part] = token.raw.split(/[.⁄]/);
+  const ratio = token.raw.includes('⁄');
+  const top = BigInt(whole + (!ratio && part || ''));
+  const bottom = ratio ? BigInt(part) : 10n ** BigInt(part?.length ?? 0);
+  const [n,d] = calculate(47, top, 1n, bottom, 1n);
+  return {...token, n,d, value:Number(n)/Number(d), error:problem(n,d), op:''};
+}
+function problem(n,d) {
+  if (!d) return 'zero';
+  if (n < 0n) return 'negative';
+  if (n > BigInt(maximum)*d) return 'size';
+}
+
+export function solve(text, calculate) {
+  const steps = [];
+  if (!complete(text) || !text) return {steps};
+  if (text.replace(/\D/g,'').length > 12) throw RangeError('Too many digits');
+  const row = tokens(text).filter(t => !'()'.includes(t.raw))
+    .map(t => priority[t.raw] ? t : literal(t, calculate));
+  if (row.length === 1) return {steps:row};
+  while (row.length > 1) {
+    let index = 1;
+    for (let i = 3; i < row.length; i += 2) if (row[i].rank > row[index].rank) index = i;
+    const [left, operator, right] = row.slice(index-1,index+2);
+    const op = operator.raw;
+    const [n,d] = left.error || right.error ? [0n,1n] :
+      calculate(op.charCodeAt(0), left.n,left.d,right.n,right.d);
+    const step = {
+      op, left, right, n, d, value:Number(n)/Number(d),
+      start:left.start, end:right.end, at:operator.start,
+      raw:text.slice(left.start,right.end), error:left.error || right.error || problem(n,d)
+    };
+    steps.push(step);
+    if (step.error) break;
+    row.splice(index-1,3,step);
+  }
+  return {steps};
+}
+
+export function swap(text, at, calculate) {
+  if (!complete(text)) return null;
+  const row = tokens(text);
+  const i = row.findIndex(t => t.start === at);
+  const center = row[i];
+  if (!center || !priority[center.raw]) return null;
+  // A lower rank delimits this run. A trailing parenthesis has its
+  // parent's rank, so a parenthesized product can travel as one term.
+  const boundary = t => !/^\d/.test(t.raw) && t.rank <= center.rank;
+  const before = row.slice(0,i).reverse().find(boundary);
+  const after = row.slice(i+1).find(boundary);
+  const first = before?.rank !== center.rank;
+  if (first && '-/'.includes(center.raw)) return null;
+  const start = before?.end ?? 0, end = after?.start ?? text.length;
+  const left = text.slice(start,at), right = text.slice(at+1,end);
+  const next = first
+    ? text.slice(0,start) + right + center.raw + left + text.slice(end)
+    : text.slice(0,before.start) + center.raw + right + before.raw + left + text.slice(end);
+  const answer = solve(next,calculate).steps.at(-1);
+  const original = solve(text,calculate).steps.at(-1);
+  return !answer.error && !original.error && answer.n === original.n && answer.d === original.d ? next : null;
+}
+
+const glyphs = {'1/2':'½','1/3':'⅓','2/3':'⅔','1/4':'¼','3/4':'¾',
+  '1/5':'⅕','2/5':'⅖','3/5':'⅗','4/5':'⅘','1/6':'⅙','5/6':'⅚',
+  '1/8':'⅛','3/8':'⅜','5/8':'⅝','7/8':'⅞'};
+export function label({n,d}, prefs) {
+  const whole = n/d;
+  let rest = n%d;
+  if (!rest) return String(whole);
+  if (prefs.fractions) {
+    const part = glyphs[rest+'/'+d] || rest+'/'+d;
+    return (whole ? String(whole) + (part.length > 1 ? ' ' : '') : '') + part;
+  }
+  if (!prefs.decimals) return 'a bit more than ' + whole;
+  let digits = '';
+  while (rest && digits.length < 6) {
+    digits += (rest*10n)/d;
+    rest = rest*10n%d;
+  }
+  return whole + '.' + digits + (rest ? '…' : '');
+}
