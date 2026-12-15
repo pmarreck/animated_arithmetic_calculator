@@ -1,3 +1,4 @@
+import {gridFrame,maxGrid,patterns,renderGrid,sizeOf} from './mosaic.mjs';
 // The scene uses block coordinates centered on (0,0). Only projection to
 // pixels uses floating point. The answer always comes from the rational.
 const colors = [
@@ -33,7 +34,7 @@ export const defs = `<defs>
      ${i === 2 ? '<path d="M23 49q6-11 12 0m30 0q6-11 12 0" fill="none" stroke="#252450" stroke-width="4.5" stroke-linecap="round"/>' :
       '<ellipse cx="29" cy="45" rx="5" ry="7.3"/><ellipse cx="71" cy="45" rx="5" ry="7.3"/><g fill="white"><circle cx="30" cy="42" r="1.8"/><circle cx="72" cy="42" r="1.8"/></g>'}
      ${mouth}</g>`).join('') +
-    '<path id="spark" d="M0-19Q3-3 15 0Q3 3 0 19Q-3 3-15 0Q-3-3 0-19"/></defs>';
+    '<path id="spark" d="M0-19Q3-3 15 0Q3 3 0 19Q-3 3-15 0Q-3-3 0-19"/></defs>'+patterns();
 
 const clamp = x => Math.max(0,Math.min(x,1));
 const smooth = t => clamp(t)**2*(3-2*clamp(t));
@@ -76,6 +77,9 @@ function tween(a,b,t) {
   return box;
 }
 export function join(from,to,t) {
+  if (from[0]?.grid || to[0]?.grid) {
+    return (t<.5?from:to).map(b=>({...b,alpha:b.alpha*Math.abs(2*t-1)}));
+  }
   const result = [];
   for (let i=0;i<Math.max(from.length,to.length);i++) {
     const a = from[i], b = to[i];
@@ -254,7 +258,7 @@ function signedTiles(tiles,negative) {
 function cancelPairs(step,t,previous,rewind) {
   const a=magnitude(step.left), b=magnitude(step.right), rest=magnitude(step);
   const smaller=a.n*b.d < b.n*a.d ? a : b;
-  const compact=Math.max(a.value,b.value)>12;
+  const compact=Math.max(a.value,b.value)>maxGrid;
   const tiles=amount=>compact ? bundles(amount) : line(amount.value);
   const pairs=tiles(smaller);
   const start=signedTiles(tiles(a),step.left.n<0n);
@@ -310,6 +314,20 @@ function signedFrame(step,t,copy,previous,rewind) {
 export function frame(step,t,copy,previous=[],rewind=false) {
   const {op,error,value,left,right} = step;
   if (error==='limit') return previous;
+  const size=sizeOf(step);
+  if (size>100 && (size<=maxGrid || error!=='zero')) {
+    if (error==='zero') return gridFrame(step,t,copy);
+    if (t>=1 && (error || !value)) return [];
+    if (t>=1 && Math.abs(value)<=100) {
+      const amount=magnitude(step);
+      if (Math.abs(value)<1) return signedTiles(bundles(amount),step.n<0n);
+      const end=line(amount.value);
+      if (step.d>1n) end.at(-1).divisions=Number(step.d);
+      return signedTiles(end,step.n<0n);
+    }
+    if (size<=maxGrid) return gridFrame(step,t,copy);
+    if (t>=1 && Math.abs(value)<=maxGrid) return gridFrame({...step,op:'',left:null,right:null},1,copy);
+  }
   if (error!=='negative' && (step.n<0n || left?.n<0n || right?.n<0n)) {
     return signedFrame(step,t,copy,previous,rewind);
   }
@@ -424,6 +442,7 @@ function tileShape(box,i) {
 }
 
 export function render(boxes, width, height, view, celebration, reduced) {
+  if (boxes[0]?.grid) return renderGrid(boxes,width,height,view);
   const {sx,sy} = view.focus || bounds(boxes);
   const scale = Math.min(112,width*.4/sx,height*.36/sy)*view.zoom;
   let html = '';

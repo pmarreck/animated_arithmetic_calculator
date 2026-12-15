@@ -7,6 +7,11 @@ Use the keypad or type a problem. Try `2 + 3 × 4` and see which blocks move fir
 Tap a sign between numbers to trade places. Tap Replay to watch again.
 Sound starts with your first interaction.
 
+Try `100 + 1`, then `1,000` and `88 × 64`. Watch the boxes shrink, listen
+for a deeper thud as the groups land and zoom in to see their faces.
+The grid shows individual units up to a million. Larger quantities use
+place values.
+
 Tap the dice for a surprise. About one in three problems has two operations.
 The default limit is 10. Choose a range up to 1,000,000 in Settings and
 optionally apply it to typed math too. Turn on **Negative numbers** and try

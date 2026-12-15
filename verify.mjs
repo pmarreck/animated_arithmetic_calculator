@@ -103,14 +103,36 @@ for (const expr of ['101','100+1','999+1','88*64','999999*999999','999999999999'
     }
   }
 }
-assert.deepEqual(draw('100+1').map(b=>b.weight),[100,1]);
-assert.deepEqual(draw('60+50').map(b=>b.weight),[100,10]);
+// Count the actual filled grid area, including partial rows. A single
+// numbered box of the same weight would fail this check.
+const {render}=await import(moduleUrl('picture.mjs'));
+for (const [expr,total] of [['100+1',101],['60+50',110],['150-49',101],
+    ['999',999],['1000',1000],['1001',1001],['88*64',5632],['3000/3',1000],
+    ...Array.from({length:13},(_,i)=>[String(200*2**i),200*2**i]),['1000000',1000000]]) {
+  for (const [width,height] of [[940,190],[292,111]]) {
+    const html=render(draw(expr),width,height,{zoom:1,x:0,y:0},1,false);
+    assert(!html.includes('<text'),expr);
+    const strips=[...html.matchAll(/<rect class="units" x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g)];
+    assert(strips.length<=24,expr);
+    assert.equal(strips.reduce((sum,[,,,w,h])=>sum+w*h,0),total,expr);
+  }
+}
+const mid=draw('1000',.51);
+assert(mid.some(b=>b.alpha===1) && mid.some(b=>b.alpha<1));
+assert.equal(draw('2+300*4',.01)[0].weight,1200);
+assert.deepEqual(draw('100+1').map(b=>[b.weight,b.color]),[[100,0],[1,1]]);
+assert.equal(draw('60+50').filter(b=>b.color===1).reduce((n,b)=>n+b.weight,0),50);
+for (const copy of [false,true]) {
+  assert.deepEqual(draw('3*200',1,copy).map(b=>b.weight),copy?[99,99,102,99,99,102]:[200,200,200]);
+}
+assert.deepEqual(draw('600/3',0).map(b=>b.weight),[200,200,200]);
 assert.equal(draw('9999-10000').length,0);
 assert(draw('1234567/0',.5).some(b=>b.turn));
 console.log('Large arithmetic, place values and bounded scenes passed');
 
 const signed = text=>solve(text,calculate,{negatives:true}).steps.at(-1);
 assert.equal(signed('3-5').error,undefined);
+assert(frame(signed('100-300'),1,false).every(b=>b.grid && b.negative));
 assert.equal(signed('3-5+4').value,2);
 assert.equal(result('3-5+4').error,'negative');
 assert.equal(result('-4').error,'negative');
