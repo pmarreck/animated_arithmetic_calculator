@@ -1,7 +1,6 @@
 const priority = { '+':1, '-':1, '*':2, '/':2 };
 export const symbols = { '+':'+', '-':'−', '*':'×', '/':'÷' };
 export const words = { '+':'plus', '-':'minus', '*':'times', '/':'divided by' };
-export const maximum = 100;
 export const complete = text => /[0-9)]$/.test(text) &&
   text.split('(').length === text.split(')').length;
 
@@ -28,7 +27,6 @@ function literal(token, calculate) {
 function problem(n,d) {
   if (!d) return 'zero';
   if (n < 0n) return 'negative';
-  if (n > BigInt(maximum)*d) return 'size';
 }
 
 export function solve(text, calculate) {

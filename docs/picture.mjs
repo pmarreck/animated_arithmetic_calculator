@@ -146,20 +146,109 @@ function reassemble(a,b,value,t) {
   });
 }
 
+// A place holds at most nine tiles. Crowded scenes stack identical tiles
+// with a count badge, so even the largest input needs only one per digit.
+function places(whole) {
+  const digits = String(whole);
+  const stacked = [...digits].reduce((n,x)=>n+Number(x),0)>18;
+  const list=[];
+  for (let i=0;i<digits.length;i++) {
+    const count=Number(digits[i]);
+    const power=digits.length-1-i;
+    for(let j=0;j<count;j+=stacked?count:1) {
+      list.push({weight:10**power,copies:stacked?count:1,color:power%colors.length});
+    }
+  }
+  return list;
+}
+
+function layout(tiles) {
+  if (!tiles.length) return [];
+  const cols = Math.min(tiles.length,9);
+  const rows = Math.ceil(tiles.length/cols);
+  return tiles.map((tile,i)=>{
+    const row = Math.floor(i/cols);
+    const width = Math.min(cols,tiles.length-row*cols);
+    return {...unit((i%cols-(width-1)/2)*1.16-.5,(row-(rows-1)/2)*1.22),...tile};
+  });
+}
+
+function bundles({n,d}) {
+  if (!d || n<=0n) return [];
+  const tiles=places(n/d);
+  if (n%d) tiles.push({weight:1,copies:1,w:Number(n%d)/Number(d),divisions:Number(d),parts:n%d});
+  return layout(tiles);
+}
+
+// Show the operation before trading ten matching blocks for the next
+// place. Keep the amount and the number of copies separate.
+function largeFrame(step,p,copy,start) {
+  const {op,left,right,error}=step;
+  const end=bundles(step);
+  if (p>=1) return end;
+  if (!op) return end.map((box,i)=>{
+    const u=clamp(2*p-i/end.length);
+    return {...box,y:box.y-hop(u)*.4,alpha:u};
+  });
+  if (op==='+' || op==='-') {
+    const take=op==='-';
+    const kept=take?end:start;
+    const moving=error?start:bundles(right);
+    const row=layout([...kept,...moving].map(({x,y,...tile})=>tile));
+    const scene=row.map((box,i)=>{
+      if (i<kept.length) return box;
+      const u=clamp((p-.15)*2-(i-kept.length)*.45/moving.length);
+      const visible=take?1-u:u;
+      return {...box,x:box.x+1-visible,y:box.y-hop(u)*.48,alpha:visible,turn:hop(u)*14};
+    });
+    if (p<.15) return join(start,scene,p/.15);
+    return p<.76 ? scene : join(scene,end,(p-.76)/.24);
+  }
+  if (op==='*') {
+    const count=copy?right:left, each=copy?left:right;
+    if (!count.n || !each.n) return join(start,[],p);
+    if (count.n%count.d || each.n%each.d) return join(start,end,p);
+    const groups=places(count.n/count.d);
+    const whole=each.n/each.d;
+    const tiles=groups.map(({weight,copies},i)=>({
+      weight:Number(whole),copies:weight*copies,color:i%colors.length,
+      groupLabel:String(whole)
+    }));
+    const scene=layout(tiles).map((box,i)=>{
+      const u=clamp(2*p-i/tiles.length);
+      return {...box,x:box.x-(copy?1-u:0),alpha:u,scale:.5+u*.5+.14*hop(u)};
+    });
+    return p<.72 ? scene : join(scene,end,(p-.72)/.28);
+  }
+  // One share stays. Show the remaining equal shares in counted batches.
+  if (right.n<=right.d || right.n%right.d || !left.n) return join(start,end,p);
+  const other=places(right.n/right.d-1n);
+  const shares=layout([{copies:1},...other.map(b=>({copies:b.weight*b.copies}))]);
+  const away=smooth((p-.43)/.32);
+  const scene=shares.map((box,i)=>({...box,share:true,tint:i>0,cut:i>0,
+    alpha:i?1-away:1,y:box.y+(i?away:0)}));
+  if (p<.28) return join(start,scene,p/.28);
+  return p<.75 ? scene : join(scene.slice(0,1),end,(p-.75)/.25);
+}
+
 // A snapshot contains everything needed to pause an edit at any point.
 // The next step can reuse its exact positions, including interrupted cuts.
 export function frame(step,t,copy,previous=[],rewind=false) {
   const {op,error,value,left,right} = step;
   const a = left?.value ?? value, b = right?.value;
-  const start = Number.isFinite(a) && a<=100 ? line(a) : [];
+  // Route large operands too. A tiny quotient can still require billions
+  // of cuts if the unit-by-unit renderer sees its divisor.
+  const large = a>100 || b>100 || value>100;
+  const start = large ? bundles(left??step) : Number.isFinite(a) ? line(a) : [];
   const enter = previous.length ? (rewind ? .32 : .16) : .15;
   const p = clamp((t-enter)/(1-enter));
   let picture;
-  if (error === 'size') picture = start;
-  else if (error === 'zero') {
+  if (error === 'zero') {
     picture = start.map((box,i) => ({...box,
       x:box.x+Math.sin(i*4+1)*hop(p)*1.2,y:box.y-hop(p)*1.3,
       turn:(i%2?-1:1)*hop(p)*55,alpha:1-p*.65}));
+  } else if (large) {
+    picture=largeFrame(step,p,copy,start);
   } else if (op === '/') {
     picture = b>=1 ? splitBlocks(a,b,p) : join(start,line(value),p);
     if (p>.9 && step.d>1n && b>=1) {
@@ -216,8 +305,13 @@ function bounds(boxes) {
 export function camera(step,copy,prior) {
   const final = bounds(frame(step,1,copy));
   let focus = final;
-  if (step.op==='/' || step.op==='-' || step.error || (copy && step.left?.value%1)) {
+  if (step.op==='/' || step.op==='-' || step.error || (copy && step.left?.value%1)
+      || step.value>100 || step.left?.value>100 || step.right?.value>100) {
     focus = bounds(frame(step,.51,copy));
+    if (!prior.length && step.left?.value>100) {
+      const opening=bounds(bundles(step.left));
+      focus={sx:Math.max(opening.sx,focus.sx),sy:Math.max(opening.sy,focus.sy)};
+    }
   }
   const initial = prior.length ? bounds(prior) : focus;
   return t => {
@@ -225,6 +319,25 @@ export function camera(step,copy,prior) {
     const axis = key => mix(mix(initial[key],focus[key],enter),final[key],settle);
     return {sx:axis('sx'),sy:axis('sy')};
   };
+}
+
+function tileShape(box,i) {
+  const face = '<use href="#face'+[0,1,2,0,1][i%5]+'"/>';
+  const base = '<use href="#box'+box.color+'"/>';
+  const label = box.groupLabel ?? (box.weight>1 ? String(box.weight) : '');
+  const inside = box.share
+    ? '<path d="M50 6V92" stroke="white" stroke-width="4" stroke-dasharray="6 4"/>'
+    : label
+      ? `<g transform="translate(14 -1) scale(.72)">${face}</g>
+        <text x="50" y="80" text-anchor="middle" font-size="${Math.min(32,136/label.length)}"
+          font-weight="700" fill="#24234e">${label}</text>`
+      : face;
+  const badge = box.copies>1
+    ? `<rect x="14" y="-10" width="84" height="30" rx="14" fill="#313765"/>
+       <text x="56" y="12" text-anchor="middle" fill="white"
+         font-size="${Math.min(25,123/(1+String(box.copies).length))}">×${box.copies}</text>`
+    : '';
+  return base+inside+badge;
 }
 
 export function render(boxes, width, height, view, celebration, reduced) {
@@ -255,16 +368,21 @@ export function render(boxes, width, height, view, celebration, reduced) {
   return html+`<g transform="translate(${view.x} ${view.y}) scale(${size/100}) translate(${shift} 0)">`+
     boxes.map((b,i)=>{
       const clip = b.clip || 0;
-      const shape = `<use href="#box${b.color}"/><use href="#face${[0,1,2,0,1][i%5]}"/>`;
+      const shape = tileShape(b,i);
       const content = b.w<1 || clip ? `<svg width="${b.w*100}" height="100" viewBox="${clip*100} 0 ${b.w*100} 100" preserveAspectRatio="none" overflow="hidden">${shape}</svg>` : shape;
       const guide = b.divisions ? `<g stroke="#8daeda" stroke-width="2" fill="none">
          <rect width="100" height="100" rx="16" stroke-dasharray="5 4" fill="#edf5ff"/>
          ${b.divisions<=16 ? Array.from({length:b.divisions-1},(_,j)=>'<path d="M'+(100*(j+1)/b.divisions)+' 6v88"/>').join('') : ''}
         </g>` : '';
-      return `<g class="block" data-width="${b.w}" opacity="${b.alpha}" transform="translate(${100*b.x} ${100*b.y})">
+      // Keep the actual clip exact. Name subpixel pieces inside the empty
+      // outline so even a nearly invisible sliver is distinguishable from 0.
+      const detail = done && b.parts && b.w<.04
+        ? `<text x="50" y="45" text-anchor="middle" font-size="${Math.min(19,130/String(b.divisions).length)}" fill="#313765">
+            ${b.parts} of<tspan x="50" dy="1.3em">${b.divisions}</tspan></text>` : '';
+      return `<g class="block" data-width="${b.w}" data-weight="${b.weight??1}" data-copies="${b.copies??1}" opacity="${b.alpha}" transform="translate(${100*b.x} ${100*b.y})">
         <ellipse cx="${50*b.w}" cy="55" rx="${46*b.w}" ry="6" fill="#2c3891" opacity=".12"/>
         <g transform="rotate(${b.turn} 50 0) scale(${b.scale}) translate(0 -50)">
-         ${guide}${content}
+         ${guide}${content}${detail}
          ${b.tint?`<rect width="${b.w*100}" height="100" fill="#41367d" opacity=".18"/>`:''}
          ${b.cut?'<path d="M0 -9V109" stroke="#f33577" stroke-width="4" stroke-dasharray="7 4"/>':''}
         </g></g>`;

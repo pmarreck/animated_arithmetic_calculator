@@ -7,11 +7,10 @@ const dialog = document.querySelector('dialog');
 const equation = get('equation'), message = get('message');
 const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const announce = text => {get('live').textContent=text;};
-let text='3+2', fresh=true, on=true, timer, calculate, prefs, active;
+let text='3+2', fresh=true, on=true, timer, calculate, prefs, active, building;
 const feedback = {
   negative:'Oops! No more blocks.',
-  zero:'Can’t divide by zero!',
-  size:'Too big! Try up to 100.'
+  zero:'Can’t divide by zero!'
 };
 const controls = [...dialog.querySelectorAll('input,select')];
 const stage = lesson(get('picture'),get('scene'),announce,highlight,finish);
@@ -81,9 +80,11 @@ function highlight(step) {
   }
 }
 function finish(step) {
+  building=false;
   highlight(null);
+  if (!complete(text)) return;
   if (step.error) {
-    message.dataset.error=({zero:'÷0',size:'↘',negative:'−'})[step.error];
+    message.dataset.error=({zero:'÷0',negative:'−'})[step.error];
     message.textContent=feedback[step.error];
     announce(message.textContent);
     return;
@@ -95,6 +96,7 @@ function finish(step) {
   resize();
 }
 function update(replay=false,delay=0) {
+  building=false;
   clearTimeout(timer);
   stage.freeze(!text);
   message.textContent='';
@@ -102,7 +104,11 @@ function update(replay=false,delay=0) {
   announce('');
   expression();
   if (!text || !complete(text)) return;
-  const go = () => stage.start(solve(text,calculate).steps,prefs,replay);
+  // Capture the complete expression even if an operator arrives during
+  // the debounce. Its picture can finish, but its answer is now stale.
+  const input=text;
+  building=true;
+  const go = () => stage.start(solve(input,calculate).steps,prefs,replay,()=>input===text);
   if (delay) timer=setTimeout(go,delay);
   else go();
 }
@@ -171,6 +177,11 @@ function press(k) {
     fresh=false;
   }
   play('key',Number(k)||0);
+  if (symbols[k] && building) {
+    expression();
+    announce('');
+    return;
+  }
   update(false,+prefs.delay);
 }
 function key(k,name,visual) {

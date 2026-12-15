@@ -28,7 +28,12 @@ assert.equal(result('7/3*3').value, 7);
 assert.equal(result('0.1+0.2').value, 0.3);
 assert.equal(result('3-5+4').error, 'negative');
 assert.equal(result('0/0').error, 'zero');
-assert.equal(result('99*2').error, 'size');
+assert.equal(result('99*2').error, undefined);
+assert.equal(result('99*2').value,198);
+assert.equal(result('999999*999999').n,999999n**2n);
+assert.equal(result('123456/7*7').n,123456n);
+assert.equal(swap('50+50*5',2,calculate),'50*5+50');
+assert.throws(()=>plan('1234567890123'),RangeError);
 assert.equal(label(result('7/3'), {}), 'a bit more than 2');
 assert.equal(label(result('7/3'), {fractions:true}), '2⅓');
 assert.equal(label(result('1/8'), {}), 'a bit more than 0');
@@ -71,3 +76,26 @@ assert.equal(draw('1/8')[0].divisions,8);
 const rejoin = draw('7/3*3',.99,true);
 near(rejoin.reduce((sum,b)=>sum+b.w*b.alpha,0),7);
 assert.equal(rejoin.length,7);
+
+// In the bundled picture, the sum of all the visible weights must match
+// the rational. Exercise large operands even when the result is tiny.
+for (const expr of ['101','100+1','999+1','88*64','999999*999999','999999999999',
+    '999999-999998','500-1','1000/3','1/99999999999','10000/10000',
+    '1/99999*99999','999*0','0*99999999999','999/0.01','0.1+100.2']) {
+  const answer = result(expr);
+  for (const copy of [true,false]) {
+    const final = draw(expr,1,copy);
+    const visible = final.reduce((sum,b)=>sum+b.w*(b.weight??1)*(b.copies??1)*b.alpha,0);
+    assert(Math.abs(visible-answer.value)<=Number.EPSILON*answer.value*2,expr+' drew '+visible);
+    for(let i=0;i<=20;i++) {
+      const boxes = draw(expr,i/20,copy);
+      assert(boxes.length<=100,expr+' allocated too many blocks');
+      for(const box of boxes) assert([box.x,box.y,box.w,box.scale,box.alpha].every(Number.isFinite));
+    }
+  }
+}
+assert.deepEqual(draw('100+1').map(b=>b.weight),[100,1]);
+assert.deepEqual(draw('60+50').map(b=>b.weight),[100,10]);
+assert.equal(draw('9999-10000').length,0);
+assert(draw('1234567/0',.5).some(b=>b.turn));
+console.log('Large arithmetic, place values and bounded scenes passed');

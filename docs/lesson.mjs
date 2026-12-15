@@ -50,7 +50,7 @@ export function lesson(picture, scene, announce, highlight, finish) {
     paint();
     picture.setAttribute('aria-label','Counting blocks');
   }
-  function start(steps, prefs, replay) {
+  function start(steps, prefs, replay, isCurrent) {
     still = prefs.still;
     if (replay) freeze(true);
     let same = 0;
@@ -94,8 +94,8 @@ export function lesson(picture, scene, announce, highlight, finish) {
       }
       pending=null;
       const last = index===steps.length-1;
-      if (!step.error) {
-        history.push({raw:step.raw,boxes,step});
+      if (!step.error) history.push({raw:step.raw,boxes,step});
+      if (!step.error && isCurrent()) {
         const total = label(step,prefs);
         const term = step.op ? label(step.left,prefs)+' '+words[step.op]+' '+label(step.right,prefs)+' makes ' : '';
         picture.setAttribute('aria-label',total+' in blocks');
@@ -110,6 +110,7 @@ export function lesson(picture, scene, announce, highlight, finish) {
         return;
       }
       finish(step);
+      if (!isCurrent()) return;
       if (step.error) { play('stop'); return; }
       if (step.op) play('win');
       function celebrate(time) {
