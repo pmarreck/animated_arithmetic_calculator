@@ -38,6 +38,15 @@ assert.equal(label(result('7/3'), {}), 'a bit more than 2');
 assert.equal(label(result('7/3'), {fractions:true}), '2⅓');
 assert.equal(label(result('1/8'), {}), 'a bit more than 0');
 assert.equal(label(result('7/3'), {decimals:true}), '2.333333…');
+for (const [input,expected] of [
+  ['5/9','around a half'],['9/5','almost 2'],['8/5','around 1 and a half'],
+  ['5/2','around 2 and a half'],['1/3','a bit more than 0'],['2/3','almost 1'],
+  ['3333/10000','a bit more than 0'],['3334/10000','around a half'],
+  ['6666/10000','around a half'],['6667/10000','almost 1'],
+  ['9999/10000','almost 1'],['5/9*9','5'],['9/5*5','9']
+]) assert.equal(label(result(input),{}),expected,input);
+assert.equal(label(result('5/9'),{fractions:true}),'5/9');
+assert.equal(label(result('9/5'),{decimals:true}),'1.8');
 for (const [input,at,expected] of [
   ['8-3+2',3,'8+2-3'],['8+2-3',3,'8-3+2'],['2+3*4',1,'3*4+2'],
   ['7/3*3',3,'7*3/3'],['7/3',1,null],['3-5',1,null],['2+5-6',3,null],
@@ -108,7 +117,10 @@ assert.equal(result('-4').error,'negative');
 assert.equal(signed('-7/0').error,'zero');
 assert.equal(label(signed('3-5'),{}),'−2');
 assert.equal(label(signed('7/-3'),{fractions:true}),'−2⅓');
-assert.equal(label(signed('-1/2'),{}),'a bit less than 0');
+assert.equal(label(signed('-1/8'),{}),'a bit less than 0');
+assert.equal(label(signed('-1/2'),{}),'around negative one half');
+assert.equal(label(signed('-5/2'),{}),'around −2 and a half');
+assert.equal(label(signed('-9/5'),{}),'almost −2');
 assert.equal(label(signed('-7/3'),{}),'a bit less than −2');
 assert.equal(label(signed('1/-8'),{decimals:true}),'−0.125');
 assert.equal(label(signed('-2.5+0.5'),{}),'−2');

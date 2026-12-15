@@ -107,24 +107,26 @@ const glyphs = {'1/2':'½','1/3':'⅓','2/3':'⅔','1/4':'¼','3/4':'¾',
   '1/5':'⅕','2/5':'⅖','3/5':'⅗','4/5':'⅘','1/6':'⅙','5/6':'⅚',
   '1/8':'⅛','3/8':'⅜','5/8':'⅝','7/8':'⅞'};
 export function label({n,d}, prefs) {
-  if (n<0n) {
-    if (n%d && !prefs.fractions && !prefs.decimals) {
-      return 'a bit less than ' + (n/d ? '−'+(-n/d) : '0');
-    }
-    return '−'+label({n:-n,d},prefs);
-  }
+  const negative=n<0n, sign=negative?'−':'';
+  if (negative) n=-n;
   const whole = n/d;
   let rest = n%d;
-  if (!rest) return String(whole);
+  if (!rest) return sign+whole;
   if (prefs.fractions) {
     const part = glyphs[rest+'/'+d] || rest+'/'+d;
-    return (whole ? String(whole) + (part.length > 1 ? ' ' : '') : '') + part;
+    return sign + (whole ? String(whole) + (part.length > 1 ? ' ' : '') : '') + part;
   }
-  if (!prefs.decimals) return 'a bit more than ' + whole;
+  if (!prefs.decimals) {
+    // Compare exact thirds before formatting. Only the words are approximate.
+    if (3n*rest<=d) return negative ? 'a bit less than '+(whole ? sign+whole : '0') : 'a bit more than '+whole;
+    if (3n*rest>=2n*d) return 'almost '+sign+(whole+1n);
+    if (!whole) return negative ? 'around negative one half' : 'around a half';
+    return 'around '+sign+whole+' and a half';
+  }
   let digits = '';
   while (rest && digits.length < 6) {
     digits += (rest*10n)/d;
     rest = rest*10n%d;
   }
-  return whole + '.' + digits + (rest ? '…' : '');
+  return sign + whole + '.' + digits + (rest ? '…' : '');
 }

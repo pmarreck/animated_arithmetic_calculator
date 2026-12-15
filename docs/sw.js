@@ -2,7 +2,7 @@
 // Several Pages projects can share an origin, so include the full scope.
 const root=self.registration.scope;
 const prefix='math-pop:'+root+':';
-const version=prefix+'d4cccecf044c1e68ae4e';
+const version=prefix+'ba12a978b2b4aa5e92e0';
 const files=new Set(["./OFL.txt","./app.mjs","./arithmetic.wasm","./audio.mjs","./build.json","./fredoka.woff2","./icon-180.png","./icon-192.png","./icon-512.png","./index.html","./install.mjs","./lesson.mjs","./manifest.webmanifest","./math.mjs","./park.svg","./picture.mjs","./star.svg","./style.css","./surprise.mjs",].map(path=>new URL(path,root).href));
 
 self.addEventListener('install',event=>{
