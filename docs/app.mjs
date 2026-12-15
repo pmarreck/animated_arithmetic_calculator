@@ -1,9 +1,10 @@
 import {complete,solve,swap,label,tokens,symbols,words} from './math.mjs';
 import {lesson} from './lesson.mjs';
 import {play,unlock} from './audio.mjs';
+import {surprise} from './surprise.mjs';
 
 const get = id => document.getElementById(id);
-const dialog = document.querySelector('dialog');
+const dialog = get('preferences');
 const equation = get('equation'), message = get('message');
 const systemMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const announce = text => {get('live').textContent=text;};
@@ -13,6 +14,29 @@ const feedback = {
   zero:'Can’t divide by zero!'
 };
 const controls = [...dialog.querySelectorAll('input,select')];
+const storageKey='math-pop.preferences.v1';
+function restore() {
+  try {
+    const saved=JSON.parse(localStorage.getItem(storageKey));
+    if (!saved) return;
+    for (const el of controls) {
+      const value=saved[el.id];
+      if (el.type==='checkbox') {
+        if (typeof value==='boolean') el.checked=value;
+      } else if ([...el.options].some(option=>option.value===value)) el.value=value;
+    }
+    on=saved.sound!==false;
+  } catch { /* Retain the defaults when storage is unavailable or corrupt. */ }
+}
+function save() {
+  try {
+    const values=Object.fromEntries(controls.map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]));
+    localStorage.setItem(storageKey,JSON.stringify({...values,sound:on}));
+    get('storageNote').hidden=true;
+  } catch {
+    get('storageNote').hidden=false;
+  }
+}
 const stage = lesson(get('picture'),get('scene'),announce,highlight,finish);
 function preferences() {
   prefs = Object.fromEntries(controls.map(el=>[el.id,el.type==='checkbox'?el.checked:el.value]));
@@ -20,6 +44,7 @@ function preferences() {
   document.documentElement.toggleAttribute('data-still',prefs.still);
   const extras = get('extras');
   extras.replaceChildren();
+  if (prefs.negatives) extras.append(key('±','Change sign'));
   if (prefs.parens) for (const symbol of '()') extras.append(key(symbol));
   if (prefs.fractions) extras.append(key('⁄','Fraction bar','a⁄b'));
   if (prefs.decimals) extras.append(key('.','Decimal point'));
@@ -30,10 +55,10 @@ function expression() {
   active=null;
   equation.replaceChildren();
   let count = 0;
-  for (const {raw,start,end} of tokens(text)) {
-    const op = symbols[raw];
+  for (const {raw,start,end,unary} of tokens(text)) {
+    const op = !unary && symbols[raw];
     const el = document.createElement(op ? 'button' : 'span');
-    el.textContent = op || raw;
+    el.textContent = op || raw.replace('-','−');
     el.className = 'term';
     el.dataset.start=start;
     el.dataset.end=end;
@@ -41,7 +66,7 @@ function expression() {
       el.classList.add('operator');
       el.setAttribute('aria-label',words[raw]+', swap neighbors');
       el.onclick=()=>exchange(start,el);
-    } else if (/^\d/.test(raw)) el.classList.add(count++%2?'orange':'blue');
+    } else if (/^-?\d/.test(raw)) el.classList.add(count++%2?'orange':'blue');
     equation.append(el);
   }
   if (!complete(text) || !text) {
@@ -84,8 +109,8 @@ function finish(step) {
   highlight(null);
   if (!complete(text)) return;
   if (step.error) {
-    message.dataset.error=({zero:'÷0',negative:'−'})[step.error];
-    message.textContent=feedback[step.error];
+    message.dataset.error=({zero:'÷0',negative:'−',limit:'↘'})[step.error];
+    message.textContent=step.error==='limit' ? 'Try numbers up to '+prefs.limit+'.' : feedback[step.error];
     announce(message.textContent);
     return;
   }
@@ -108,7 +133,7 @@ function update(replay=false,delay=0) {
   // the debounce. Its picture can finish, but its answer is now stale.
   const input=text;
   building=true;
-  const go = () => stage.start(solve(input,calculate).steps,prefs,replay,()=>input===text);
+  const go = () => stage.start(solve(input,calculate,prefs).steps,prefs,replay,()=>input===text);
   if (delay) timer=setTimeout(go,delay);
   else go();
 }
@@ -118,7 +143,7 @@ function shake(el,reason) {
   play('stop');
 }
 function exchange(at,el) {
-  const next = swap(text,at,calculate);
+  const next = swap(text,at,calculate,prefs);
   if (!next) {
     const why = at===1 && '-/'.includes(text[at]) ? 'That sign cannot go first.' : 'Those steps would need different blocks.';
     shake(el,why);
@@ -147,21 +172,34 @@ function press(k) {
   setTimeout(()=>el.classList.remove('pressed'),115);
   if (k==='C') {text=''; fresh=false;}
   else if (k==='Backspace') {text=text.slice(0,-1); fresh=false;}
+  else if (k==='±') {
+    const tail=tokens(text).at(-1);
+    if (fresh || !tail) text='-';
+    else if (tail.raw===')') return shake(el,'Change the sign of a number.');
+    else if (tail.unary) text=text.slice(0,tail.start)+tail.raw.slice(1);
+    else if (/^\d/.test(tail.raw)) text=text.slice(0,tail.start)+'-'+tail.raw;
+    else text+='-';
+    fresh=false;
+  }
   else if (k==='=') {
     if (!complete(text)) return shake(el,'Pick another number.');
     fresh=true;
     update(true); return;
   } else {
     let next = fresh && /[0-9.(]/.test(k) ? '' : text;
-    const last = next.at(-1), number = tokens(next).at(-1)?.raw || '';
+    const last = next.at(-1), tail=tokens(next).at(-1), number=tail?.raw || '';
+    const pendingSign = tail?.unary && number==='-';
     const open = next.split('(').length-next.split(')').length;
     const refuse = () => shake(el,'Try a different key.');
     if (/\d/.test(k)) {
       if (last===')' || next.replace(/\D/g,'').length>=12) return refuse();
-      if (number==='0') next=next.slice(0,-1);
+      if (number==='0' || number==='-0') next=next.slice(0,-1);
     } else if (symbols[k]) {
-      if (!next || last==='(' || last==='.' || last==='⁄') return refuse();
-      if (symbols[last]) next=next.slice(0,-1);
+      if (pendingSign || last==='.' || last==='⁄') return refuse();
+      if (!(prefs.negatives && k==='-')) {
+        if (!next || last==='(') return refuse();
+        if (symbols[last]) next=next.slice(0,-1);
+      }
     } else if (k==='(') {
       if (open>=4 || (last && !symbols[last] && last!=='(')) return refuse();
     } else if (k===')') {
@@ -202,16 +240,22 @@ for (const k of [...'12345+-C67890*/','Backspace','=']) {
 }
 
 get('replay').onclick=()=>{if (complete(text)) {fresh=true;update(true);}};
-get('sound').onclick=()=>{
-  on=!on; unlock(on);
+function soundIcon() {
   get('sound').setAttribute('aria-pressed',on);
   get('sound').querySelector('use').setAttribute('href',on?'#speaker':'#silent');
+}
+get('sound').onclick=()=>{
+  on=!on; unlock(on);
+  soundIcon();
+  save();
   if (on) play('key',3);
 };
 get('settings').onclick=()=>dialog.showModal();
 dialog.onclose=()=>{
   preferences();
-  if ((!prefs.decimals && text.includes('.')) || (!prefs.fractions && text.includes('⁄')) ||
+  save();
+  if ((!prefs.negatives && tokens(text).some(t=>t.unary)) ||
+    (!prefs.decimals && text.includes('.')) || (!prefs.fractions && text.includes('⁄')) ||
     (!prefs.parens && text.includes('('))) text='';
   update(true);
 };
@@ -220,16 +264,13 @@ get('out').onclick=()=>stage.zoom(.8);
 get('in').onclick=()=>stage.zoom(1.25);
 get('fitView').onclick=()=>stage.zoom(0);
 get('random').onclick=()=>{
-  const roll = n=>1+Math.floor(Math.random()*n);
-  const a=roll(5), b=roll(5);
-  const choices=[a+'+'+b,(a+b)+'-'+a,a+'*'+b,(a*b)+'/'+b].filter(option=>option!==text);
-  text=choices[roll(choices.length)-1];
+  text=surprise(prefs,text);
   fresh=true;update(true);
 };
 
 document.addEventListener('pointerdown',()=>unlock(on),{once:true});
 document.addEventListener('keydown',event=>{
-  if (dialog.open || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector('dialog[open]') || event.ctrlKey || event.metaKey || event.altKey) return;
   unlock(on);
   if (event.key==='Enter' && event.target.closest('button')) return;
   const k=({Escape:'C',Delete:'C',Enter:'=',x:'*',X:'*','×':'*','÷':'/','−':'-',c:'C',':':'⁄'})[event.key] || event.key;
@@ -238,6 +279,8 @@ document.addEventListener('keydown',event=>{
   else return;
   event.preventDefault();
 });
+restore();
+soundIcon();
 preferences();
 try {
   const response = await fetch('./arithmetic.wasm');

@@ -1,10 +1,20 @@
 # Math Pop!
 
-Play with numbers in an animated calculator for ages 5 to 7.
+[Play Math Pop!](https://pmarreck.github.io/animated_arithmetic_calculator/)
+An animated calculator for ages 5 to 7.
 
 Use the keypad or type a problem. Try `2 + 3 × 4` and see which blocks move first.
 Tap a sign between numbers to trade places. Tap Replay to watch again.
-The dice button picks a small problem. Sound starts with your first interaction.
+Sound starts with your first interaction.
+
+Tap the dice for a surprise. About one in three problems has two operations.
+The default limit is 10. Choose a range up to 1,000,000 in Settings and
+optionally apply it to typed math too. Turn on **Negative numbers** and try
+`3 − 5` to see three pairs cancel and two hollow blocks remain.
+
+The down arrow next to the gear shows how to install the app on iPhone,
+iPad and Android. Open it online once to save the files for offline play.
+Settings are saved in this browser when local storage is available.
 
 Settings include fractions, decimals, parentheses, animation speed, reduced motion
 and two ways to picture multiplication. Press Esc to clear and Backspace to edit.

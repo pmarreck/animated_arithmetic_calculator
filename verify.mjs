@@ -99,3 +99,92 @@ assert.deepEqual(draw('60+50').map(b=>b.weight),[100,10]);
 assert.equal(draw('9999-10000').length,0);
 assert(draw('1234567/0',.5).some(b=>b.turn));
 console.log('Large arithmetic, place values and bounded scenes passed');
+
+const signed = text=>solve(text,calculate,{negatives:true}).steps.at(-1);
+assert.equal(signed('3-5').error,undefined);
+assert.equal(signed('3-5+4').value,2);
+assert.equal(result('3-5+4').error,'negative');
+assert.equal(result('-4').error,'negative');
+assert.equal(signed('-7/0').error,'zero');
+assert.equal(label(signed('3-5'),{}),'−2');
+assert.equal(label(signed('7/-3'),{fractions:true}),'−2⅓');
+assert.equal(label(signed('-1/2'),{}),'a bit less than 0');
+assert.equal(label(signed('-7/3'),{}),'a bit less than −2');
+assert.equal(label(signed('1/-8'),{decimals:true}),'−0.125');
+assert.equal(label(signed('-2.5+0.5'),{}),'−2');
+assert.equal(label(signed('-1⁄2*-1⁄4'),{fractions:true}),'⅛');
+assert.equal(swap('3-5',1,calculate,{negatives:true}),'-5+3');
+assert.equal(swap('-5+3',2,calculate,{negatives:true}),'3-5');
+assert.equal(swap('2+5-6',3,calculate,{negatives:true}),'2-6+5');
+assert.equal(swap('2/-5',1,calculate,{negatives:true}),null);
+for (let a=-10;a<=10;a++) for (let b=-10;b<=10;b++) {
+  for (const [op,expected] of [['+',a+b],['-',a-b],['*',a*b],['/',a/b]]) {
+    if (!b && op==='/') continue;
+    const expr=a+op+b;
+    const answer=signed(expr);
+    assert(!answer.error && answer.d>0n && answer.value===expected,expr);
+    for(const copy of [true,false]) {
+      const boxes=frame(answer,1,copy);
+      near(boxes.reduce((sum,b)=>sum+(b.negative?-1:1)*b.w*b.alpha,0),expected);
+      assert(boxes.every(tile=>!!tile.negative===(expected<0)),expr);
+    }
+  }
+}
+for(const expr of ['-999999*999999','-101+2','2-500','3000/-2','-0.5-0.25','2*(3-5)','(3-5)/(4-6)','-1⁄3*3','3--5','-3--5']) {
+  const step=signed(expr);
+  for (let i=0;i<=12;i++) {
+    const tiles=frame(step,i/12,false);
+    assert(tiles.length<130 && tiles.every(tile=>[tile.w,tile.x,tile.y,tile.alpha].every(Number.isFinite)));
+    if (i===12) near(tiles.reduce((s,b)=>s+(b.negative?-1:1)*b.w*(b.weight??1)*(b.copies??1),0),step.value);
+  }
+}
+const pairs=frame(signed('3-5'),.5,false);
+assert.equal(pairs.filter(b=>b.negative).length,5);
+assert.equal(pairs.filter(b=>!b.negative).length,3);
+console.log('Signed expressions, pairs, swaps, signs of fractions and grouped negatives passed');
+assert.equal(swap('3-(2+4)',1,calculate,{negatives:true}),'-(2+4)+3');
+assert.equal(signed('-(2+4)+3').value,-3);
+assert.equal(signed('2*-(1-4)').value,6);
+
+const limited={negatives:true,limitTyped:true,limit:'10'};
+for (const expression of ['11','10+1','-10-1','(6+6)-3','12/6','1/0.09','-20+11']) {
+  assert.equal(solve(expression,calculate,limited).steps.at(-1).error,'limit',expression);
+}
+assert.equal(solve('-5-5',calculate,limited).steps.at(-1).n,-10n);
+assert.equal(solve('100+1',calculate,{limit:'10'}).steps.at(-1).value,101);
+const {surprise} = await import(moduleUrl('surprise.mjs'));
+let seed=1209;
+const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32);
+for (const limit of [10,100,1000,10000,100000,1000000]) {
+  for (let flags=0;flags<16;flags++) {
+    const prefs={limit,negatives:!!(flags&1),parens:!!(flags&2),decimals:!!(flags&4),fractions:!!(flags&8)};
+    let prev='',minus=false,largest=0,inputs='',multiple=0,precedence=false;
+    for(let i=0;i<180;i++) {
+      const expr=surprise(prefs,prev,random);
+      assert.notEqual(expr,prev);
+      prev=expr;
+      inputs+=expr;
+      const steps=solve(expr,calculate,prefs).steps;
+      assert(steps.length>0);
+      if (steps.length>1) multiple++;
+      if (!expr.includes('(') && steps[0].op==='*' && steps[1]?.op==='+') precedence=true;
+      for(const step of steps) {
+        for(const item of [step,step.left,step.right]) {
+          assert(!item.error && Math.abs(item.value)<=limit,expr);
+          assert(item.n>=0n || prefs.negatives);
+          if (!prefs.fractions && !prefs.decimals) assert.equal(item.d,1n);
+          largest=Math.max(largest,Math.abs(item.value));
+        }
+      }
+      minus ||= steps.at(-1).n<0n;
+    }
+    assert(largest>limit*.6);
+    assert(multiple>0 && multiple<180 && precedence);
+    assert.equal(minus,prefs.negatives);
+    assert.equal(inputs.includes('('),prefs.parens);
+    assert.equal(inputs.includes('.'),prefs.decimals);
+    assert.equal(inputs.includes('⁄'),prefs.fractions);
+    for (const op of '+-*/') assert(inputs.includes(op));
+  }
+}
+console.log('17,280 generated problems passed range and option checks');

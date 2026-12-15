@@ -12,7 +12,16 @@ const smiles = [
   '<path d="M39 54Q50 56 61 54Q60 68 50 68T39 54"/><path fill="#ff7690" d="M43 63Q50 58 57 63Q51 70 43 63"/>',
   '<path d="M40 53Q50 62 60 53Q59 67 50 67T40 53"/><path fill="#ff7690" d="M45 63Q50 59 55 63Q50 68 45 63"/>'
 ];
-export const defs = '<defs>' + colors.map(([light,main,shade,edge],i) =>
+export const defs = `<defs>
+  <g id="hollow">
+    <rect x="2" y="2" width="96" height="96" rx="19" fill="#af8cff" fill-opacity=".13" stroke="#633db7" stroke-width="4"/>
+    <rect x="7" y="7" width="86" height="86" rx="14" fill="none" stroke="#bb9bf8" stroke-width="6"/>
+    <rect x="10" y="10" width="80" height="80" rx="11" fill="none" stroke="#8555ce" stroke-width="2"/>
+    <path d="M16 8h15M38 8h4" stroke="white" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g id="minusMark">
+    <rect x="31" y="18" width="38" height="10" rx="5" fill="#5b32ad"/>
+  </g>` + colors.map(([light,main,shade,edge],i) =>
   `<linearGradient id="shine${i}" x2="0" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${main}"/></linearGradient>
    <g id="box${i}">
     <rect x="2" y="2" width="96" height="96" rx="19" fill="${shade}" stroke="${edge}" stroke-width="4"/>
@@ -231,10 +240,79 @@ function largeFrame(step,p,copy,start) {
   return p<.75 ? scene : join(scene.slice(0,1),end,(p-.75)/.25);
 }
 
+function magnitude(amount) {
+  if (!amount || amount.n>=0n) return amount;
+  return {...amount,n:-amount.n,value:-amount.value};
+}
+
+function signedTiles(tiles,negative) {
+  return tiles.map(tile=>({...tile,negative}));
+}
+
+// Treat subtraction as adding the opposite. Align equal amounts in two
+// rows, bring each pair together, then center the unpaired blocks.
+function cancelPairs(step,t,previous,rewind) {
+  const a=magnitude(step.left), b=magnitude(step.right), rest=magnitude(step);
+  const smaller=a.n*b.d < b.n*a.d ? a : b;
+  const compact=Math.max(a.value,b.value)>12;
+  const tiles=amount=>compact ? bundles(amount) : line(amount.value);
+  const pairs=tiles(smaller);
+  const start=signedTiles(tiles(a),step.left.n<0n);
+  const survivors=signedTiles(tiles(rest),step.n<0n);
+  const enter=rewind ? .3 : .15;
+  if (t<enter) return join(previous,start,t/enter);
+  const p=clamp((t-enter)/(1-enter));
+  if (p>=1) return survivors;
+  const width=pairs.length+survivors.length;
+  const cols=Math.min(10,width);
+  const rows=Math.ceil(width/cols);
+  const at=(i,row)=>({
+    x:(i%cols-(Math.min(cols,width-Math.floor(i/cols)*cols)-1)/2)*1.13-.5,
+    y:(Math.floor(i/cols)-(rows-1)/2)*2.55+row*.62
+  });
+  const remainingRow=(step.n<0n)===(step.left.n<0n) ? -1 : 1;
+  const scene=survivors.map((tile,i)=>({...tile,...at(i+pairs.length,remainingRow)}));
+  for (const side of [-1,1]) {
+    pairs.forEach((tile,i)=>{
+      const u=smooth((p-.38-.21*i/pairs.length)/.22);
+      scene.push({...tile,...at(i,side*(1-u)),
+        negative:side<0 ? step.left.n<0n : step.left.n>0n,
+        scale:1-u+.12*hop(u),alpha:1-u});
+    });
+  }
+  if (p<.26) {
+    // The first row comes from the left operand. The incoming opposite
+    // sign belongs in the second row, even when it has extra units.
+    const ordered = [...scene.slice(survivors.length),...scene.slice(0,survivors.length)];
+    const row=ordered.filter(tile=>tile.negative===(step.left.n<0n));
+    const incoming=ordered.filter(tile=>tile.negative!==(step.left.n<0n));
+    return [...join(start,row,p/.26),...join([],incoming,p/.26)];
+  }
+  return p<.81 ? scene : join(scene.slice(0,survivors.length),survivors,(p-.81)/.19);
+}
+
+function signedFrame(step,t,copy,previous,rewind) {
+  const {left,right,op}=step;
+  const sum=op==='+' || op==='-';
+  const other=op==='-' ? -right.n : right?.n;
+  if (sum && left.n*other<0n) return cancelPairs(step,t,previous,rewind);
+  // Reuse the same grouping and cutting geometry for both signs. A
+  // negative multiplier or divisor reverses the sign halfway through.
+  const absolute={...magnitude(step),left:magnitude(left),right:magnitude(right),op:sum?'+':op};
+  const tiles=frame(absolute,t,copy,previous,rewind);
+  const flip=!sum && right?.n<0n && !step.error;
+  const negative=flip && t<.5 ? left.n<0n : step.error ? left.n<0n : step.n<0n;
+  return signedTiles(tiles,negative);
+}
+
 // A snapshot contains everything needed to pause an edit at any point.
 // The next step can reuse its exact positions, including interrupted cuts.
 export function frame(step,t,copy,previous=[],rewind=false) {
   const {op,error,value,left,right} = step;
+  if (error==='limit') return previous;
+  if (error!=='negative' && (step.n<0n || left?.n<0n || right?.n<0n)) {
+    return signedFrame(step,t,copy,previous,rewind);
+  }
   const a = left?.value ?? value, b = right?.value;
   // Route large operands too. A tiny quotient can still require billions
   // of cuts if the unit-by-unit renderer sees its divisor.
@@ -306,7 +384,8 @@ export function camera(step,copy,prior) {
   const final = bounds(frame(step,1,copy));
   let focus = final;
   if (step.op==='/' || step.op==='-' || step.error || (copy && step.left?.value%1)
-      || step.value>100 || step.left?.value>100 || step.right?.value>100) {
+      || step.value>100 || step.left?.value>100 || step.right?.value>100
+      || step.n<0n || step.left?.n<0n || step.right?.n<0n) {
     focus = bounds(frame(step,.51,copy));
     if (!prior.length && step.left?.value>100) {
       const opening=bounds(bundles(step.left));
@@ -323,7 +402,7 @@ export function camera(step,copy,prior) {
 
 function tileShape(box,i) {
   const face = '<use href="#face'+[0,1,2,0,1][i%5]+'"/>';
-  const base = '<use href="#box'+box.color+'"/>';
+  const base = box.negative ? '<use href="#hollow"/>' : '<use href="#box'+box.color+'"/>';
   const label = box.groupLabel ?? (box.weight>1 ? String(box.weight) : '');
   const inside = box.share
     ? '<path d="M50 6V92" stroke="white" stroke-width="4" stroke-dasharray="6 4"/>'
@@ -337,7 +416,11 @@ function tileShape(box,i) {
        <text x="56" y="12" text-anchor="middle" fill="white"
          font-size="${Math.min(25,123/(1+String(box.copies).length))}">×${box.copies}</text>`
     : '';
-  return base+inside+badge;
+  if (!box.negative) return base+inside+badge;
+  const details = label
+    ? `<text x="50" y="69" text-anchor="middle" font-size="${Math.min(32,128/label.length)}" fill="#482994">${label}</text>`
+    : `<g transform="translate(5 10) scale(.9)">${face}</g>`;
+  return base+details+badge;
 }
 
 export function render(boxes, width, height, view, celebration, reduced) {
@@ -379,10 +462,13 @@ export function render(boxes, width, height, view, celebration, reduced) {
       const detail = done && b.parts && b.w<.04
         ? `<text x="50" y="45" text-anchor="middle" font-size="${Math.min(19,130/String(b.divisions).length)}" fill="#313765">
             ${b.parts} of<tspan x="50" dy="1.3em">${b.divisions}</tspan></text>` : '';
-      return `<g class="block" data-width="${b.w}" data-weight="${b.weight??1}" data-copies="${b.copies??1}" opacity="${b.alpha}" transform="translate(${100*b.x} ${100*b.y})">
+      const sign = b.negative
+        ? '<use href="#minusMark" transform="translate('+
+          (b.divisions ? 0 : (b.w-1)*50)+' 0)"/>' : '';
+      return `<g class="block${b.negative?' negative':''}" data-width="${b.w}" data-weight="${b.weight??1}" data-copies="${b.copies??1}" opacity="${b.alpha}" transform="translate(${100*b.x} ${100*b.y})">
         <ellipse cx="${50*b.w}" cy="55" rx="${46*b.w}" ry="6" fill="#2c3891" opacity=".12"/>
         <g transform="rotate(${b.turn} 50 0) scale(${b.scale}) translate(0 -50)">
-         ${guide}${content}${detail}
+         ${guide}${content}${detail}${sign}
          ${b.tint?`<rect width="${b.w*100}" height="100" fill="#41367d" opacity=".18"/>`:''}
          ${b.cut?'<path d="M0 -9V109" stroke="#f33577" stroke-width="4" stroke-dasharray="7 4"/>':''}
         </g></g>`;

@@ -81,7 +81,7 @@ export function lesson(picture, scene, announce, highlight, finish) {
         const p = Math.min(1,(resumed ? (ratio-.25)/.75 : ratio)*1.08);
         boxes = frame(step,p,copy,resumed ? restore.boxes : prior,backwards && !restore);
       }
-      const beats = Math.min(8,Math.ceil(step.op==='*' && !copy ? step.left.value : step.right?.value ?? step.value));
+      const beats = Math.min(8,Math.ceil(Math.abs(step.op==='*' && !copy ? step.left.value : step.right?.value ?? step.value)));
       const beat = Math.floor((elapsed-.15)*beats/.8);
       if (beat>=0 && tick!==beat && beat<beats && !step.error) {
         play(step.op,beat);
@@ -98,8 +98,8 @@ export function lesson(picture, scene, announce, highlight, finish) {
       if (!step.error && isCurrent()) {
         const total = label(step,prefs);
         const term = step.op ? label(step.left,prefs)+' '+words[step.op]+' '+label(step.right,prefs)+' makes ' : '';
-        picture.setAttribute('aria-label',total+' in blocks');
-        announce(term+total);
+        picture.setAttribute('aria-label',total.replace('−','negative ')+' in blocks');
+        announce((term+total).replaceAll('−','negative '));
       }
       if (!last) {
         prior=boxes;
