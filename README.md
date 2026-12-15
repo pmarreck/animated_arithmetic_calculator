@@ -15,6 +15,9 @@ optionally apply it to typed math too. Turn on **Negative numbers** and try
 The down arrow next to the gear shows how to install the app on iPhone,
 iPad and Android. Open it online once to save the files for offline play.
 Settings are saved in this browser when local storage is available.
+Updates download automatically. If you see a dot on the gear, open Settings
+and tap **Restart to update** when you finish your problem. You can also
+check for updates there.
 
 Settings include fractions, decimals, parentheses, animation speed, reduced motion
 and two ways to picture multiplication. Press Esc to clear and Backspace to edit.

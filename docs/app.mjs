@@ -2,6 +2,7 @@ import {complete,solve,swap,label,tokens,symbols,words} from './math.mjs';
 import {lesson} from './lesson.mjs';
 import {play,unlock} from './audio.mjs';
 import {surprise} from './surprise.mjs';
+import {setupUpdates} from './install.mjs';
 
 const get = id => document.getElementById(id);
 const dialog = get('preferences');
@@ -280,6 +281,7 @@ document.addEventListener('keydown',event=>{
   event.preventDefault();
 });
 restore();
+setupUpdates(save);
 soundIcon();
 preferences();
 try {

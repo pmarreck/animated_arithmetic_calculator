@@ -5,7 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#78dcfe">
 <title>Math Pop! · Animated calculator</title>
-<link rel="icon" href="./star.svg">
+<meta name="description" content="Watch smiling blocks jump, stack and split to show how math works. A playful animated calculator for ages 5 to 7.">
+<link rel="canonical" href="https://pmarreck.github.io/animated_arithmetic_calculator/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://pmarreck.github.io/animated_arithmetic_calculator/">
+<meta property="og:title" content="Math Pop! · Animated calculator">
+<meta property="og:description" content="Watch smiling blocks jump, stack and split to show how math works. A playful animated calculator for ages 5 to 7.">
+<meta property="og:image" content="https://pmarreck.github.io/animated_arithmetic_calculator/preview.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Math Pop! Three smiling blue blocks and two orange blocks show that 3 + 2 = 5.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Math Pop! · Animated calculator">
+<meta name="twitter:description" content="Watch smiling blocks jump, stack and split to show how math works. A playful animated calculator for ages 5 to 7.">
+<meta name="twitter:image" content="https://pmarreck.github.io/animated_arithmetic_calculator/preview.png">
+<meta name="twitter:image:alt" content="Math Pop! Three smiling blue blocks and two orange blocks show that 3 + 2 = 5.">
+<link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png">
+<link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
+<link rel="icon" type="image/png" sizes="48x48" href="./favicon-48.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./favicon.svg">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./icon-180.png">
 <link rel="preload" href="./fredoka.woff2" as="font" type="font/woff2" crossorigin>
@@ -84,8 +103,12 @@
     <p>Tap a sign in your math to swap its neighbors. Use [ and ] to zoom, F to fit, and Esc to clear.</p>
     </div>
     <button>Done</button>
-    <small id="version"></small>
   </form>
+  <div id="updates">
+    <small id="version"></small>
+    <button id="update" hidden>Check for updates</button>
+    <small id="updateStatus" role="status"></small>
+  </div>
 </dialog>
 <dialog id="installHelp" aria-labelledby="installTitle">
   <h2 id="installTitle" tabindex="-1" autofocus><img src="./star.svg" alt="">Install Math Pop!</h2>
@@ -104,7 +127,6 @@
   <small id="onlineOnly" hidden>This browser needs a connection to load Math Pop!</small>
   <button id="closeInstall">Done</button>
 </dialog>
-<script type="module" src="./install.mjs"></script>
 <script type="module" src="./app.mjs"></script>
 </body>
 </html>

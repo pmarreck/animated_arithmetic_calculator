@@ -28,7 +28,65 @@ window.addEventListener('appinstalled',()=>{
   offer=null;
 });
 
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'})
-    .catch(()=>{document.getElementById('onlineOnly').hidden=false;});
-} else document.getElementById('onlineOnly').hidden=false;
+export function setupUpdates(save) {
+  const notice=document.getElementById('onlineOnly');
+  if (!('serviceWorker' in navigator)) {
+    notice.hidden=false;
+    return;
+  }
+  const workers=navigator.serviceWorker;
+  const button=document.getElementById('update');
+  const status=document.getElementById('updateStatus');
+  const gear=document.getElementById('settings');
+  let current=workers.controller, ready=false, registration;
+  button.hidden=false;
+  workers.addEventListener('controllerchange',()=>{
+    const prior=current;
+    current=workers.controller;
+    if (!prior || !current) return; // First visit just finished caching.
+    ready=true;
+    button.disabled=false;
+    button.textContent='Restart to update';
+    status.textContent='A new version is ready. Restart clears this problem.';
+    gear.classList.add('updated');
+    gear.setAttribute('aria-label','Settings, update ready');
+  });
+  async function check(manual=false) {
+    if (ready || button.disabled) return;
+    button.disabled=true;
+    status.textContent=manual?'Checking…':'';
+    try {
+      if (!navigator.onLine) throw new Error('Offline');
+      if (!registration) {
+        registration=await workers.register('./sw.js',{updateViaCache:'none'});
+      } else await registration.update();
+      const next=registration.installing || registration.waiting;
+      if (next) {
+        if (manual) status.textContent='Downloading…';
+        await new Promise((resolve,reject)=>{
+          function changed() {
+            if (next.state==='activated') resolve();
+            if (next.state==='redundant') reject();
+          }
+          next.addEventListener('statechange',changed);
+          changed();
+        });
+      }
+      notice.hidden=true;
+      if (manual && !ready) status.textContent='You’re up to date!';
+    } catch {
+      notice.hidden=!!workers.controller;
+      if (manual && !ready) status.textContent='Couldn’t check. Connect and try again.';
+    } finally {
+      button.disabled=false;
+    }
+  }
+  button.onclick=()=>{
+    if (!ready) return check(true);
+    save();
+    location.reload();
+  };
+  document.addEventListener('visibilitychange',()=>{if (!document.hidden) check();});
+  window.addEventListener('online',()=>check());
+  check();
+}
